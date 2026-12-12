@@ -31,7 +31,10 @@ jobs:
 
       - name: Install Dependencies
         run: flutter pub get
-
+        
+      - name: Generate Android Platform
+        run: flutter create --platforms=android --org com.ratenow .
+      
       - name: Analyze Project
         run: flutter analyze
         continue-on-error: true
