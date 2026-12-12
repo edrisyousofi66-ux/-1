@@ -29,19 +29,68 @@ jobs:
       - name: Flutter Version
         run: flutter --version
 
-      - name: Install Dependencies
-        run: flutter pub get
-        
       - name: Generate Android Platform
         run: flutter create --platforms=android --org com.ratenow .
-      
+
+      - name: Enable Android Desugaring
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          groovy = Path("android/app/build.gradle")
+          kotlin = Path("android/app/build.gradle.kts")
+
+          if groovy.exists():
+              path = groovy
+              dependency = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+              option = "isCoreLibraryDesugaringEnabled true"
+          elif kotlin.exists():
+              path = kotlin
+              dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+              option = "isCoreLibraryDesugaringEnabled = true"
+          else:
+              raise SystemExit("Android Gradle file not found")
+
+          content = path.read_text()
+
+          if "isCoreLibraryDesugaringEnabled" not in content:
+              pattern = r"compileOptions\s*\{"
+              if not re.search(pattern, content):
+                  raise SystemExit("compileOptions block not found")
+
+              content = re.sub(
+                  pattern,
+                  lambda m: m.group(0) + "\n        " + option,
+                  content,
+                  count=1
+              )
+
+          if "desugar_jdk_libs" not in content:
+              pattern = r"dependencies\s*\{"
+              if not re.search(pattern, content):
+                  raise SystemExit("dependencies block not found")
+
+              content = re.sub(
+                  pattern,
+                  lambda m: m.group(0) + "\n    " + dependency,
+                  content,
+                  count=1
+              )
+
+          path.write_text(content)
+          print("Desugaring enabled successfully")
+          PY
+
+      - name: Install Dependencies
+        run: flutter pub get
+
       - name: Analyze Project
         run: flutter analyze
-        continue-on-error: true
 
       - name: Run Tests
         run: flutter test
-        continue-on-error: true
 
       - name: Build APK
         run: flutter build apk --release
